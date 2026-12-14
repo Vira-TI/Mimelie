@@ -631,4 +631,3 @@ async function assertPromotionRelations(db: Database, input: PromotionInput): Pr
   if (!category) throw badRequest("Categoria do produto não encontrada.");
   if (!link) throw badRequest("Link de afiliado do produto não encontrado.");
 }
-
