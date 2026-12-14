@@ -13,8 +13,7 @@ export default function AdminPage() {
             Painel operacional.
           </h1>
           <p className="max-w-lg text-sm leading-6 text-[#765052]">
-            A curadoria de ofertas, pedidos e produtos agora roda em um aplicativo separado,
-            protegido pelo Cloudflare Access.
+            Promoções, produtos e pedidos ficam no painel da Mimelie. Entre com a senha do painel.
           </p>
           <a
             className="mt-8 inline-block rounded-full bg-[#542a30] px-7 py-4 text-xs font-extrabold text-white transition hover:bg-[#9f4d4d]"

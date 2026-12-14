@@ -1,28 +1,40 @@
 name: CI
+
 on:
   pull_request:
   push:
     branches: [main]
+
 jobs:
   validate:
     runs-on: ubuntu-latest
+    services:
+      mongo:
+        image: mongo:7
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.runCommand({ping:1}).ok'"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
     env:
-      API_INTERNAL_URL: http://localhost:8787
+      MONGODB_TEST_URI: mongodb://127.0.0.1:27017
+      API_INTERNAL_URL: http://localhost:8788
       NEXT_PUBLIC_SITE_URL: http://localhost:3000
-      NEXT_PUBLIC_ADMIN_URL: http://localhost:5173
-      WEB_ORIGIN: http://localhost:3000
-      ADMIN_ORIGIN: http://localhost:5173
-      API_PUBLIC_URL: http://localhost:8787
+      NEXT_PUBLIC_ADMIN_URL: http://localhost:5174
+      API_TOKEN: ci-api-token
+      ADMIN_PASSWORD: ci-panel-password
       SESSION_SECRET: ci-session-secret-with-at-least-32-characters
-      ADMIN_BOOTSTRAP_TOKEN: ci-bootstrap-token
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
         with: { version: 10.13.1 }
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: pnpm }
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: 1.4.5 }
       - run: pnpm install --frozen-lockfile
-      - run: pnpm db:generate
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
