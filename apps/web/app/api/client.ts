@@ -35,21 +35,6 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
   return response.status === 204 ? undefined as T : response.json() as Promise<T>;
 }
 
-let csrfToken: string | null = null;
-
-export async function getCsrfToken() {
-  if (csrfToken) return csrfToken;
-  const result = await request<{ csrfToken: string }>('/api/auth/csrf');
-  csrfToken = result.csrfToken;
-  return csrfToken;
-}
-
 export async function protectedRequest<T>(path: string, init: RequestInit = {}) {
-  return request<T>(path, {
-    ...init,
-    headers: {
-      ...init.headers,
-      'x-csrf-token': await getCsrfToken(),
-    },
-  });
+  return request<T>(path, init);
 }

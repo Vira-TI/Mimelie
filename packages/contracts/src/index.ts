@@ -40,5 +40,7 @@ export const webhookEnvelopeSchema = z.object({
 });
 
 export type Channel = 'SITE' | 'MANUAL';
-export type Resource = 'catalog' | 'inventory' | 'orders' | 'customers' | 'content' | 'campaigns' | 'finance' | 'integrations' | 'users' | 'audit';
+export type Resource = 'catalog' | 'inventory' | 'orders' | 'customers' | 'content' | 'campaigns' | 'finance' | 'users' | 'audit';
 export type Action = 'read' | 'create' | 'update' | 'delete' | 'publish' | 'refund' | 'manage';
+
+export * from './promotions.js';

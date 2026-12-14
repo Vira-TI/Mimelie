@@ -17,13 +17,11 @@ const config: NextConfig = {
     NEXT_PUBLIC_SITE_URL: siteUrl,
     NEXT_PUBLIC_ADMIN_URL: adminUrl,
   },
-  transpilePackages: ['@mimelie/contracts', '@mimelie/ui', '@mimelie/api', '@mimelie/db'],
+  transpilePackages: ['@mimelie/contracts', '@mimelie/ui'],
   images: {
     formats: ['image/avif', 'image/webp'],
     remotePatterns: [
-      { protocol: 'https', hostname: '**.r2.dev' },
       { protocol: 'https', hostname: 'imagedelivery.net' },
-      { protocol: 'https', hostname: '**.workers.dev' },
       { protocol: 'https', hostname: '**.mimelie.com' },
     ],
   },

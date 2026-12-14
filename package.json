@@ -11,15 +11,11 @@
     "dev:web": "pnpm --filter @mimelie/web dev",
     "dev:api": "pnpm --filter @mimelie/api dev",
     "dev:admin": "pnpm --filter @mimelie/admin dev",
+    "dev:mcp": "pnpm --filter @mimelie/mcp start",
     "build": "turbo build",
     "typecheck": "turbo typecheck",
     "test": "turbo test",
-    "db:generate": "pnpm --filter @mimelie/db generate",
-    "db:migrate:local": "pnpm --filter @mimelie/api exec wrangler d1 migrations apply mimelie-db --local",
-    "db:migrate:remote": "pnpm --filter @mimelie/api exec wrangler d1 migrations apply mimelie-db --remote",
-    "db:seed:local": "pnpm --filter @mimelie/api exec wrangler d1 execute mimelie-db --local --file=../../packages/db/seed.sql",
-    "deploy:api": "pnpm --filter @mimelie/api run deploy",
-    "db:seed:remote": "pnpm --filter @mimelie/api exec wrangler d1 execute mimelie-db --remote --file=../../packages/db/seed.sql"
+    "seed": "pnpm --filter @mimelie/api seed"
   },
   "devDependencies": {
     "@types/node": "^22.15.3",

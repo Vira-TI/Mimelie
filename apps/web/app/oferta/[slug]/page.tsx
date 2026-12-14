@@ -1,7 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { FavoriteButton } from '../../../components/favorite-button';
 import { PageContainer } from '../../../components/page-container';
 import { brand } from '../../../lib/brand';
 import { formatOfferPrice, getOffer } from '../../../lib/offers';
@@ -98,13 +97,12 @@ export default async function OfferPage({
           ) : null}
           <a
             className="mt-8 block rounded-full bg-[#542a30] px-7 py-4 text-center text-xs font-extrabold text-white transition hover:bg-[#9f4d4d]"
-            href={`/api/offers/${offer.id}/go?source=site`}
+            href={`/api/offers/${offer.slug}/go?source=site`}
             rel="nofollow sponsored noopener"
             target="_blank"
           >
             Ver oferta na loja ↗
           </a>
-          <FavoriteButton offerId={offer.id} />
           <p className="mt-4 text-[10px] leading-5 text-[#765052]">
             Preço e disponibilidade conferidos na publicação. A compra acontece no site da
             loja parceira. Podemos receber comissão por este link.

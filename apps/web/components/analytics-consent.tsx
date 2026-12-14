@@ -8,7 +8,7 @@ const KEY = 'mimelie-cookie-preferences-v1';
 type Preferences = { essential: true; analytics: boolean; updatedAt: string };
 
 function startAnalytics() {
-  // Cloudflare Web Analytics é ativado no painel da Cloudflare e não usa
+  // As métricas são opcionais e não usam
   // cookies nem script de terceiros. Nada a inicializar no cliente.
 }
 
