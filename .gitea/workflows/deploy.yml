@@ -1,0 +1,284 @@
+name: Deploy
+
+# CI fica no GitHub (.github/workflows/ci.yml).
+# Este workflow roda no espelho Gitea e só deploya um commit com CI verde.
+# Guia de instalação e variáveis: deploy/README.md
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+env:
+  APP_DIR: /opt/mimelie
+  GITHUB_REPO: Vira-TI/Mimelie
+  CI_JOB: validate
+  CI_TIMEOUT_SECONDS: "900"
+  API_PORT: "8788"
+  WEB_PORT: "3000"
+  API_SERVICE: mimelie-api
+  WEB_SERVICE: mimelie-web
+  NEXT_PUBLIC_SITE_URL: https://mimelie.vira.ia.br
+  NEXT_PUBLIC_ADMIN_URL: https://painel-mimelie.vira.ia.br
+
+jobs:
+  deploy:
+    name: Deploy production
+    runs-on: mimelie
+    timeout-minutes: 40
+    steps:
+      - name: Update checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if [ ! -d "$APP_DIR" ]; then
+            echo "Diretório $APP_DIR não existe. Crie-o no servidor (veja deploy/README.md)."
+            exit 1
+          fi
+
+          if [ ! -w "$APP_DIR" ]; then
+            echo "O runner não pode escrever em $APP_DIR. Ajuste o dono/grupo do diretório."
+            exit 1
+          fi
+
+          if [ ! -d "$APP_DIR/.git" ]; then
+            echo "Clonando o espelho Gitea em $APP_DIR"
+            git clone "${{ gitea.server_url }}/${{ gitea.repository }}.git" "$APP_DIR"
+          fi
+
+          cd "$APP_DIR"
+          git remote set-url origin "${{ gitea.server_url }}/${{ gitea.repository }}.git"
+          git fetch --prune origin
+
+          PREV_SHA=$(git rev-parse HEAD)
+          echo "PREV_SHA=$PREV_SHA" >> "$GITHUB_ENV"
+
+          if systemctl is-active --quiet "$API_SERVICE.service"; then
+            echo "WAS_ACTIVE=yes" >> "$GITHUB_ENV"
+          else
+            echo "WAS_ACTIVE=no" >> "$GITHUB_ENV"
+          fi
+
+          git reset --hard origin/main
+          git clean -fd
+
+          echo "Commit atual: $(git rev-parse --short HEAD)"
+
+          if ! grep -q '"start": "bun' apps/api/package.json; then
+            echo "SKIP_DEPLOY=yes" >> "$GITHUB_ENV"
+            echo "apps/api ainda não está no stack Bun. Nada para deployar nesta rodada."
+          fi
+
+      - name: Wait for GitHub CI
+        if: ${{ env.SKIP_DEPLOY != 'yes' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          SHA=$(git -C "$APP_DIR" rev-parse HEAD)
+          echo "Aguardando o job '$CI_JOB' do GitHub Actions para $SHA"
+
+          headers=(-H "Accept: application/vnd.github+json")
+          if [ -n "${CI_GITHUB_TOKEN:-}" ]; then
+            headers+=(-H "Authorization: Bearer $CI_GITHUB_TOKEN")
+          fi
+
+          url="https://api.github.com/repos/$GITHUB_REPO/commits/$SHA/check-runs?per_page=100"
+          deadline=$((SECONDS + CI_TIMEOUT_SECONDS))
+
+          while [ "$SECONDS" -lt "$deadline" ]; do
+            body=$(curl -fsS --max-time 15 "${headers[@]}" "$url" 2>/dev/null || true)
+            if [ -n "$body" ]; then
+              result=$(printf '%s' "$body" | node -e '
+                let raw = "";
+                process.stdin.on("data", (chunk) => (raw += chunk));
+                process.stdin.on("end", () => {
+                  const data = JSON.parse(raw);
+                  const runs = data.check_runs || [];
+                  if (runs.length === 0) {
+                    console.log("pending");
+                    return;
+                  }
+                  const named = runs.filter((run) => run.name === process.env.CI_JOB);
+                  const candidates = named.length > 0 ? named : runs;
+                  if (candidates.some((run) => run.status !== "completed")) {
+                    console.log("pending");
+                    return;
+                  }
+                  if (candidates.some((run) => run.conclusion === "success")) {
+                    console.log("success");
+                    return;
+                  }
+                  const conclusions = [...new Set(candidates.map((run) => run.conclusion))].join(",");
+                  console.log("failed:" + conclusions);
+                });
+              ')
+
+              case "$result" in
+                success)
+                  echo "CI do GitHub verde para $SHA"
+                  exit 0
+                  ;;
+                failed:*)
+                  echo "CI do GitHub não passou (${result#failed:}) para $SHA. Deploy cancelado."
+                  exit 1
+                  ;;
+              esac
+            fi
+
+            echo "CI ainda não concluiu; nova tentativa em 30s..."
+            sleep 30
+          done
+
+          echo "Timeout de ${CI_TIMEOUT_SECONDS}s aguardando o CI do GitHub para $SHA."
+          echo "Confirme se o commit existe no GitHub e se o job '$CI_JOB' rodou."
+          echo "Se a API estourou a cota anônima, configure o segredo CI_GITHUB_TOKEN."
+          exit 1
+
+      - name: Preflight
+        if: ${{ env.SKIP_DEPLOY != 'yes' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          for bin in git node pnpm bun curl; do
+            if ! command -v "$bin" >/dev/null 2>&1; then
+              echo "Comando obrigatório ausente no servidor: $bin"
+              exit 1
+            fi
+          done
+
+          node --version
+          pnpm --version
+          bun --version
+
+          for service in "$API_SERVICE" "$WEB_SERVICE"; do
+            if ! systemctl cat "$service.service" >/dev/null 2>&1; then
+              echo "Unit ausente: $service.service"
+              exit 1
+            fi
+          done
+
+          if [ "$(id -u)" -ne 0 ] && ! sudo -n -l >/dev/null 2>&1; then
+            echo "O runner precisa de sudo sem senha para reiniciar os serviços."
+            exit 1
+          fi
+
+      - name: Install and build
+        if: ${{ env.SKIP_DEPLOY != 'yes' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          echo "DEPLOY_STARTED=yes" >> "$GITHUB_ENV"
+
+          cd "$APP_DIR"
+          export NODE_ENV=production
+
+          pnpm install --frozen-lockfile
+          pnpm build
+
+      - name: Restart and health check
+        if: ${{ env.SKIP_DEPLOY != 'yes' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          as_root() {
+            if [ "$(id -u)" -eq 0 ]; then
+              "$@"
+            else
+              sudo -n "$@"
+            fi
+          }
+
+          as_root systemctl restart "$API_SERVICE.service" "$WEB_SERVICE.service"
+
+          healthy=no
+          for attempt in $(seq 1 40); do
+            if curl -fsS --max-time 5 -o /dev/null "http://127.0.0.1:$API_PORT/v1/health" \
+              && curl -fsS --max-time 5 -o /dev/null "http://127.0.0.1:$API_PORT/promocoes" \
+              && curl -fsS --max-time 5 -o /dev/null "http://127.0.0.1:$API_PORT/admin/" \
+              && curl -fsS --max-time 5 -o /dev/null "http://127.0.0.1:$WEB_PORT/"; then
+              healthy=yes
+              break
+            fi
+            sleep 3
+          done
+
+          if [ "$healthy" != "yes" ]; then
+            echo "Health check falhou. Veja o log dos serviços com: journalctl -u $API_SERVICE -u $WEB_SERVICE"
+            exit 1
+          fi
+
+          echo "Deploy saudável no commit $(git -C "$APP_DIR" rev-parse --short HEAD)"
+
+      - name: Roll back on failure
+        if: ${{ failure() }}
+        shell: bash
+        run: |
+          set -uo pipefail
+
+          as_root() {
+            if [ "$(id -u)" -eq 0 ]; then
+              "$@"
+            else
+              sudo -n "$@"
+            fi
+          }
+
+          if [ "${DEPLOY_STARTED:-no}" != "yes" ]; then
+            echo "O deploy nem chegou a alterar o código; rollback não é necessário."
+            exit 0
+          fi
+
+          if [ "${WAS_ACTIVE:-no}" != "yes" ]; then
+            echo "Não havia deploy ativo antes; rollback automático não se aplica."
+            exit 0
+          fi
+
+          PREV="${PREV_SHA:-}"
+          CUR=$(git -C "$APP_DIR" rev-parse HEAD)
+
+          if [ -z "$PREV" ] || [ "$PREV" = "$CUR" ]; then
+            echo "Sem commit anterior para restaurar."
+            exit 0
+          fi
+
+          echo "Deploy falhou. Voltando para $PREV"
+          if ! git -C "$APP_DIR" reset --hard "$PREV"; then
+            echo "Falha no git reset. Intervenção manual necessária."
+            exit 1
+          fi
+          git -C "$APP_DIR" clean -fd
+
+          cd "$APP_DIR"
+          export NODE_ENV=production
+
+          if ! pnpm install --frozen-lockfile; then
+            echo "Falha no install do rollback. Intervenção manual necessária."
+            exit 1
+          fi
+          if ! pnpm build; then
+            echo "Falha no build do rollback. Intervenção manual necessária."
+            exit 1
+          fi
+
+          as_root systemctl restart "$API_SERVICE.service" "$WEB_SERVICE.service"
+
+          for attempt in $(seq 1 40); do
+            if curl -fsS --max-time 5 -o /dev/null "http://127.0.0.1:$API_PORT/v1/health" \
+              && curl -fsS --max-time 5 -o /dev/null "http://127.0.0.1:$WEB_PORT/"; then
+              echo "Rollback para $PREV concluído e saudável."
+              exit 0
+            fi
+            sleep 3
+          done
+
+          echo "Rollback rodou, mas o health check falhou. Intervenção manual necessária."
+          exit 1
