@@ -197,6 +197,17 @@ export type Coupon = {
   usageCount: number;
 };
 
+export type ShippingZone = Timestamps & {
+  id: string;
+  name: string;
+  cepStart: string;
+  cepEnd: string;
+  priceCents: number;
+  deadlineDays: number;
+  freeAboveCents?: number | null;
+  active: boolean;
+};
+
 export type Entity<T> = T & { _id: string };
 
 export type Database = {
@@ -210,5 +221,6 @@ export type Database = {
   newsletter: import("mongodb").Collection<Entity<NewsletterSubscriber>>;
   contentPosts: import("mongodb").Collection<Entity<ContentPost>>;
   coupons: import("mongodb").Collection<Entity<Coupon>>;
+  shippingZones: import("mongodb").Collection<Entity<ShippingZone>>;
   counters: import("mongodb").Collection<{ _id: string; value: number }>;
 };

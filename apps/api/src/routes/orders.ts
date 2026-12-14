@@ -7,8 +7,9 @@ import type { Database, Order, OrderItem, StoreProduct } from "../types";
 import { isAdminRequest } from "../auth";
 import { badRequest, conflict, notFound, readJson, unauthorized } from "../http";
 import { decryptSecret, encryptSecret, randomToken, sha256 } from "../crypto";
-import { newId, now, shippingFor } from "../helpers";
+import { newId, now } from "../helpers";
 import { buildPixPayload } from "../pix";
+import { quoteShipping } from "../shipping";
 
 type OrderDeps = { db: Database; config: AppConfig };
 
@@ -166,7 +167,11 @@ export function registerOrderRoutes(app: Elysia, deps: OrderDeps) {
       }
     }
 
-    const shipping = shippingFor(deps.config, subtotalCents);
+    const shipping = await quoteShipping(
+      deps.db,
+      input.shippingAddress.postalCode,
+      subtotalCents,
+    );
     const totalCents = subtotalCents - discountCents + shipping.priceCents;
     const id = newId();
     const number = orderNumber();

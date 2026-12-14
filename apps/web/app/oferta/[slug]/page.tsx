@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { PageContainer } from '../../../components/page-container';
+import { JsonLd } from '../../../components/json-ld';
 import { brand } from '../../../lib/brand';
 import { formatOfferPrice, getOffer } from '../../../lib/offers';
 import { pageMetadata } from '../../../lib/seo';
@@ -48,10 +49,7 @@ export default async function OfferPage({
   };
   return (
     <main className="bg-[#fefbf3] py-10 md:py-16">
-      <script
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(schema) }}
-        type="application/ld+json"
-      />
+      <JsonLd data={schema} />
       <PageContainer className="grid gap-8 lg:grid-cols-[1fr_.9fr]">
         <div className="grid min-h-[420px] place-items-center overflow-hidden rounded-[2rem] bg-[#fbebdc]">
           {offer.imageUrl ? (

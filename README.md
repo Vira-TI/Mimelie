@@ -45,7 +45,7 @@ cp apps/mcp/.env.example apps/mcp/.env
 Edite `apps/api/.env` com uma senha de painel, um token de API e um segredo de sessão. Nunca comite esses arquivos.
 
 ```bash
-pnpm seed        # dados de exemplo (opcional)
+pnpm seed        # dados de exemplo, incluindo zonas de frete (opcional)
 pnpm dev         # API :8788, loja :3000 e painel :5174
 ```
 
@@ -64,7 +64,7 @@ Entre no painel com `ADMIN_PASSWORD`. A sessão fica em cookie HttpOnly assinado
 4. Publique. A promoção aparece em `/promocoes` somente entre `startsAt` e `endsAt` e some ao expirar.
 5. O botão do site chama `/go/:slug`, contabiliza o clique e redireciona para o link (ou para a URL alternativa da promoção).
 
-Pedidos da loja usam PIX copia e cola, frete fixo com frete grátis acima de `FREE_SHIPPING_ABOVE_CENTS`, baixa de estoque e acompanhamento por token. A confirmação do PIX é manual no painel.
+Pedidos da loja usam PIX copia e cola, frete por faixa de CEP na coleção `shipping_zones` (seed com as cinco regiões e fallback de R$ 19,90), baixa de estoque e acompanhamento por token. Dentro de cada região, o frete fica grátis acima de R$ 150,00; fora das faixas vale o fallback. A confirmação do PIX é manual no painel.
 
 ## MCP para agentes de IA
 
@@ -115,7 +115,6 @@ O CI (`.github/workflows/ci.yml`) sobe MongoDB 7 como serviço, instala com pnpm
 | `PUBLIC_BASE_URL` | URL pública da API/site de promoções |
 | `STORE_ORIGIN`, `PANEL_ORIGIN` | origens liberadas no CORS |
 | `PIX_KEY`, `PIX_MERCHANT_NAME`, `PIX_MERCHANT_CITY` | PIX copia e cola |
-| `FREE_SHIPPING_ABOVE_CENTS`, `STANDARD_SHIPPING_CENTS` | frete |
 | `API_INTERNAL_URL` | endereço da API usado pela loja Next |
 
 ## Escopo e limites

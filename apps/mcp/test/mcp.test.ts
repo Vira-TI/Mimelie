@@ -27,8 +27,6 @@ const config: AppConfig = {
   pixKey: "test@mimelie.local",
   pixMerchantName: "MIMELIE",
   pixMerchantCity: "SAO PAULO",
-  freeShippingAboveCents: 19900,
-  standardShippingCents: 1990,
   panelDist: "/tmp/mimelie-panel-missing",
   environment: "test",
 };

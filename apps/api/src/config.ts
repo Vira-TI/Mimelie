@@ -12,8 +12,6 @@ export type AppConfig = {
   pixKey: string;
   pixMerchantName: string;
   pixMerchantCity: string;
-  freeShippingAboveCents: number;
-  standardShippingCents: number;
   panelDist: string;
   environment: "development" | "production" | "test";
 };
@@ -56,8 +54,6 @@ export function loadConfig(env: Env = process.env): AppConfig {
     pixKey: env.PIX_KEY ?? "dev@mimelie.local",
     pixMerchantName: env.PIX_MERCHANT_NAME ?? "MIMELIE",
     pixMerchantCity: env.PIX_MERCHANT_CITY ?? "SAO PAULO",
-    freeShippingAboveCents: numberFrom(env, "FREE_SHIPPING_ABOVE_CENTS", 19900),
-    standardShippingCents: numberFrom(env, "STANDARD_SHIPPING_CENTS", 1990),
     panelDist: env.PANEL_DIST ?? new URL("../../admin/dist", import.meta.url).pathname,
     environment,
   };

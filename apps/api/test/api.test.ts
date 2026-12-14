@@ -3,6 +3,8 @@ import { MongoMemoryServer } from "mongodb-memory-server";
 import { createApp } from "../src/app";
 import { connectMongo, type MongoConnection } from "../src/db";
 import type { AppConfig } from "../src/config";
+import { newId, now, uniqueSlug } from "../src/helpers";
+import { defaultShippingZones, quoteShipping } from "../src/shipping";
 
 let mongo: MongoMemoryServer;
 let connection: MongoConnection;
@@ -23,8 +25,6 @@ const config: AppConfig = {
   pixKey: "test@mimelie.local",
   pixMerchantName: "MIMELIE",
   pixMerchantCity: "SAO PAULO",
-  freeShippingAboveCents: 19900,
-  standardShippingCents: 1990,
   panelDist: "/tmp/mimelie-panel-missing",
   environment: "test",
 };
@@ -51,12 +51,21 @@ beforeAll(async () => {
   const external = process.env.MONGODB_TEST_URI;
   const dbName = `mimelie_test_${process.pid}`;
   if (external) {
+    config.mongodbUri = external;
     connection = await connectMongo(external, dbName);
   } else {
     mongo = await MongoMemoryServer.create();
-    connection = await connectMongo(mongo.getUri(), dbName);
+    config.mongodbUri = mongo.getUri();
+    connection = await connectMongo(config.mongodbUri, dbName);
   }
-  config.mongodbUri = mongo.getUri();
+  for (const zone of defaultShippingZones) {
+    await connection.db.shippingZones.insertOne({
+      _id: zone.id,
+      ...zone,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+  }
   app = createApp({ db: connection.db, config });
   const login = await json("/v1/admin/login", {
     method: "POST",
@@ -96,6 +105,85 @@ describe("health and auth", () => {
       body: JSON.stringify({ password: "wrong" }),
     });
     expect(response.status).toBe(401);
+  });
+});
+
+describe("shipping quotes", () => {
+  it("uses the CEP zone price and deadline", async () => {
+    expect(await quoteShipping(connection.db, "01001-000", 10_000)).toEqual({
+      priceCents: 1990,
+      deadlineDays: 5,
+      zone: "Sudeste",
+      free: false,
+    });
+    expect(await quoteShipping(connection.db, "80000000", 10_000)).toEqual({
+      priceCents: 2490,
+      deadlineDays: 7,
+      zone: "Sul",
+      free: false,
+    });
+    expect(await quoteShipping(connection.db, "70000000", 10_000)).toEqual({
+      priceCents: 2790,
+      deadlineDays: 8,
+      zone: "Centro-Oeste",
+      free: false,
+    });
+    expect(await quoteShipping(connection.db, "40000000", 10_000)).toEqual({
+      priceCents: 3290,
+      deadlineDays: 10,
+      zone: "Nordeste",
+      free: false,
+    });
+    expect(await quoteShipping(connection.db, "66000000", 10_000)).toEqual({
+      priceCents: 3990,
+      deadlineDays: 12,
+      zone: "Norte",
+      free: false,
+    });
+  });
+
+  it("frees shipping at R$ 150,00 only inside a zone", async () => {
+    expect(await quoteShipping(connection.db, "01001000", 14_999)).toMatchObject({
+      priceCents: 1990,
+      free: false,
+    });
+    expect(await quoteShipping(connection.db, "01001000", 15_000)).toEqual({
+      priceCents: 0,
+      deadlineDays: 5,
+      zone: "Sudeste",
+      free: true,
+    });
+    expect(await quoteShipping(connection.db, "00000000", 20_000)).toEqual({
+      priceCents: 1990,
+      deadlineDays: 7,
+      zone: "Padrão",
+      free: false,
+    });
+  });
+});
+
+describe("unique slugs", () => {
+  it("keeps the numeric suffix when a long slug is duplicated", async () => {
+    for (const [length, letter] of [
+      [79, "a"],
+      [80, "b"],
+    ] as const) {
+      const desired = letter.repeat(length);
+      const id = newId();
+      await connection.db.promoCategories.insertOne({
+        _id: id,
+        id,
+        name: `Categoria ${length}`,
+        slug: desired,
+        createdAt: now(),
+        updatedAt: now(),
+      });
+
+      const next = await uniqueSlug(connection.db.promoCategories, desired);
+      expect(next).not.toBe(desired);
+      expect(next.length).toBeLessThanOrEqual(80);
+      expect(next.endsWith("-2")).toBe(true);
+    }
   });
 });
 
@@ -299,6 +387,44 @@ describe("storefront and orders", () => {
 
     const catalog = await json("/v1/catalog/products/nuvem-de-cacau");
     expect(catalog.body.variants[0].stock).toBe(8);
+  });
+
+  it("uses the CEP zone shipping in checkout", async () => {
+    const base = {
+      email: "sul@example.com",
+      name: "Cliente Sul",
+      phone: "11999999999",
+      shippingAddress: {
+        recipient: "Cliente Sul",
+        postalCode: "80000000",
+        street: "Rua Teste",
+        number: "10",
+        district: "Centro",
+        city: "Curitiba",
+        state: "PR",
+        country: "BR",
+      },
+      shippingQuoteId: "site-standard",
+      consentVersion: "2026-01",
+    };
+
+    const sul = await json("/v1/orders/checkout", {
+      method: "POST",
+      headers: { "idempotency-key": "test-idempotency-key-002" },
+      body: JSON.stringify({ ...base, items: [{ variantId, quantity: 1 }] }),
+    });
+    expect(sul.response.status).toBe(201);
+    expect(sul.body.order.shipping).toBe(2490);
+    expect(sul.body.order.total).toBe(8080);
+
+    const free = await json("/v1/orders/checkout", {
+      method: "POST",
+      headers: { "idempotency-key": "test-idempotency-key-003" },
+      body: JSON.stringify({ ...base, items: [{ variantId, quantity: 3 }] }),
+    });
+    expect(free.response.status).toBe(201);
+    expect(free.body.order.shipping).toBe(0);
+    expect(free.body.order.total).toBe(16_770);
   });
 
   it("registers newsletter subscribers once", async () => {

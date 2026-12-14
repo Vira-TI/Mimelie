@@ -6,7 +6,7 @@ import { PageContainer } from './page-container';
 
 const columns: Array<{ title: string; links: Array<[string, string]> }> = [
   { title: 'Descobrir', links: [['Coleção','/#colecao'],['Ofertas','/ofertas'],['Como escolher','/guias/como-escolher-cilios'],['Como aplicar','/#ritual']] },
-  { title: 'Atendimento', links: [['Entrega e rastreio','/entrega'],['Trocas e devoluções','/trocas-e-devolucoes'],['Minha conta','/conta']] },
+  { title: 'Atendimento', links: [['Entrega e rastreio','/entrega'],['Trocas e devoluções','/trocas-e-devolucoes']] },
   { title: 'Transparência', links: [['Privacidade','/privacidade'],['Política de cookies','/cookies'],['Termos de uso','/termos']] },
 ];
 

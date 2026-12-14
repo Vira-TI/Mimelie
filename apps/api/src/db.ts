@@ -30,6 +30,7 @@ export async function connectMongo(
     newsletter: mongoDb.collection("newsletter_subscribers"),
     contentPosts: mongoDb.collection("content_posts"),
     coupons: mongoDb.collection("coupons"),
+    shippingZones: mongoDb.collection("shipping_zones"),
     counters: mongoDb.collection("counters"),
   };
   await ensureIndexes(db);
@@ -60,5 +61,6 @@ export async function ensureIndexes(db: Database): Promise<void> {
     db.newsletter.createIndex({ email: 1 }, { unique: true }),
     db.contentPosts.createIndex({ slug: 1 }, { unique: true }),
     db.coupons.createIndex({ code: 1 }, { unique: true }),
+    db.shippingZones.createIndex({ active: 1, cepStart: 1, cepEnd: 1 }),
   ]);
 }

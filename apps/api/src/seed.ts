@@ -1,6 +1,7 @@
 import { loadConfig } from "./config";
 import { connectMongo } from "./db";
 import { newId, now } from "./helpers";
+import { defaultShippingZones } from "./shipping";
 import { discountFromPrices } from "@mimelie/contracts";
 
 const config = loadConfig();
@@ -45,6 +46,17 @@ for (const item of storeProducts) {
       { id: newId(), name: "Natural", sku: item.sku, priceCents: item.priceCents, stock: 25, active: true },
     ],
     publishedAt: stamp,
+    createdAt: stamp,
+    updatedAt: stamp,
+  });
+}
+
+for (const zone of defaultShippingZones) {
+  const existing = await db.shippingZones.findOne({ name: zone.name });
+  if (existing) continue;
+  await db.shippingZones.insertOne({
+    _id: zone.id,
+    ...zone,
     createdAt: stamp,
     updatedAt: stamp,
   });

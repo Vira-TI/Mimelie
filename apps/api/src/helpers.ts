@@ -1,5 +1,4 @@
 import type { Collection } from "mongodb";
-import type { AppConfig } from "./config";
 import { slugify } from "@mimelie/contracts";
 import type {
   AffiliateLink,
@@ -38,7 +37,11 @@ export async function uniqueSlug<T extends { slug: string; id: string }>(
     );
     if (!existing || existing.id === excludeId) return candidate;
     suffix += 1;
-    candidate = `${desired}-${suffix}`.slice(0, 80).replace(/-+$/, "");
+    const suffixText = `-${suffix}`;
+    const base = desired
+      .slice(0, Math.max(1, 80 - suffixText.length))
+      .replace(/-+$/, "");
+    candidate = `${base}${suffixText}`;
   }
 }
 
@@ -106,17 +109,4 @@ export function joinPromotions(
 export function requireFound<T>(value: T | null | undefined, message?: string): T {
   if (!value) throw notFound(message);
   return value;
-}
-
-export function shippingFor(
-  config: AppConfig,
-  subtotalCents: number,
-): { priceCents: number; deadlineDays: number; zone: string; free: boolean } {
-  const free = subtotalCents >= config.freeShippingAboveCents;
-  return {
-    priceCents: free ? 0 : config.standardShippingCents,
-    deadlineDays: 7,
-    zone: "Padrão",
-    free,
-  };
 }
